@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import Category, CourseSupplyBundle, Item
+from .models import Category, Course, CourseSupplyBundle, Item
 
 
 class CourseSupplyBundleApiTests(APITestCase):
@@ -82,6 +82,40 @@ class CourseSupplyBundleApiTests(APITestCase):
 
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(denied.status_code, 401)
+
+    def test_lookup_matches_existing_course_with_display_formatting(self):
+        course = Course.objects.create(number="ARTS 1301")
+        bundle = CourseSupplyBundle.objects.create(course=course, name="Studio Essentials")
+        bundle.items.add(self.notebook)
+        for query in ("ARTS 1301", "arts1301", "Arts-1301"):
+            with self.subTest(query=query):
+                response = self.client.get(self.url + "lookup/", {"course_number": query})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([row["id"] for row in response.data], [bundle.pk])
+
+    def test_course_lookup_returns_current_stock_for_matching_supplies(self):
+        created = self.client.post(self.url, {
+            "name": "Studio Essentials", "course_number": "ARTS 1311",
+            "items": [self.notebook.pk, self.pencils.pk],
+        }, format="json")
+        self.assertEqual(created.status_code, 201)
+        bundle = CourseSupplyBundle.objects.get(pk=created.data["id"])
+        self.assertEqual(bundle.course.number, "ARTS1311")
+        CourseSupplyBundle.objects.create(name="ARTS 1311 Unassigned")
+        self.client.force_authenticate(user=None)
+        url = self.url + "lookup/"
+        params = {"course_number": "arts-1311"}
+        result = self.client.get(url, params)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([row["id"] for row in result.data], [bundle.pk])
+        self.assertTrue(all(item["in_stock"] for item in result.data[0]["supplies"]))
+        self.notebook.item_quantity = 0
+        self.notebook.save(update_fields=["item_quantity"])
+        supplies = self.client.get(url, params).data[0]["supplies"]
+        self.assertEqual({item["title"]: item["in_stock"] for item in supplies},
+                         {"Notebook": False, "Pencils": True})
+        self.assertEqual(self.client.get(url, {"course_number": "UNKNOWN"}).data, [])
+        self.assertEqual(self.client.get(url).status_code, 400)
 
     def test_student_can_load_bundle_and_add_each_item_to_their_cart(self):
         bundle = CourseSupplyBundle.objects.create(name="ARTS 1311 Kit")

@@ -117,6 +117,11 @@
         <summary>{{ editingCourseBundleId === null ? 'Create a bundle' : 'Edit bundle' }}</summary>
         <form class="course-bundle-form" (ngSubmit)="saveCourseBundle()">
           <label>
+            <span>Course number</span>
+            <input name="bundleCourseNumber" type="text" maxlength="32" required
+              [(ngModel)]="courseBundleDraftNumber" [disabled]="courseBundleSaving" placeholder="e.g. ARTS 1311" />
+          </label>
+          <label>
             <span>Bundle name</span>
             <input name="courseBundleName" type="text" maxlength="120" required
               [(ngModel)]="courseBundleDraftName" [disabled]="courseBundleSaving"
@@ -201,7 +206,7 @@
       </details>
       <p *ngIf="categoryError" class="tax-exemption-error" role="alert">{{ categoryError }}</p>
 
-      <section *ngIf="isManager || courseSupplyBundles.length" class="course-bundles"
+      <section class="course-bundles"
         aria-labelledby="course-bundles-title">
         <div class="course-bundles-heading">
           <div>
@@ -211,13 +216,25 @@
           <p>Each bundle adds its in-stock items to the bag individually.</p>
         </div>
 
+        <label>
+          Course number
+          <input type="search" [ngModel]="courseNumberQuery" (ngModelChange)="lookupCourse($event)" placeholder="e.g. ARTS 1311" />
+        </label>
+        <button *ngIf="!courseNumberQuery.trim()" type="button" class="manager-secondary"
+          [attr.aria-expanded]="showAllBundles" (click)="showAllBundles = !showAllBundles">
+          {{ showAllBundles ? 'Hide all bundles' : 'View all bundles' }}
+        </button>
         <p *ngIf="courseBundleMessage" class="course-bundle-message" role="status">
           {{ courseBundleMessage }}
         </p>
-        <div *ngIf="courseSupplyBundles.length" class="course-bundle-list">
-          <article *ngFor="let bundle of courseSupplyBundles" class="course-bundle-card">
+        <ng-container *ngIf="(courseNumberQuery.trim() ? courseMatches : (showAllBundles ? courseSupplyBundles : null)) as bundles">
+        <p *ngIf="lookupMessage || (!loading && !bundles.length)" class="empty-results" role="status">
+          {{ lookupMessage || 'No course bundles are available.' }}
+        </p>
+        <div *ngIf="bundles.length" class="course-bundle-list">
+          <article *ngFor="let bundle of bundles" class="course-bundle-card">
             <div class="course-bundle-card-heading">
-              <h4>{{ bundle.name }}</h4>
+              <h4>{{ bundle.name }} <small *ngIf="bundle.course_number">({{ bundle.course_number }})</small></h4>
               <div *ngIf="isManager" class="course-bundle-manager-actions">
                 <button type="button" class="manager-secondary" [disabled]="courseBundleSaving"
                   (click)="editCourseBundle(bundle)">Edit</button>
@@ -226,11 +243,17 @@
               </div>
             </div>
             <ul>
-              <li *ngFor="let book of courseBundleBooks(bundle)">
+              <li *ngFor="let supply of bundle.supplies">
+                <span>{{ supply.title }}</span>
+                <strong [class.is-out-of-stock]="!supply.in_stock">
+                  {{ supply.in_stock ? 'In stock · ' + (supply.price | currency:'USD') : 'Out of stock' }}
+                </strong>
+              </li>
+              <li *ngFor="let book of (bundle.supplies ? [] : courseBundleBooks(bundle))">
                 <span>{{ book.title }}</span>
                 <strong [class.is-out-of-stock]="book.quantity < 1">
                   <ng-container *ngIf="book.quantity > 0; else bundleItemOutOfStock">
-                    {{ book.price | currency:'USD' }}
+                    In stock · {{ book.price | currency:'USD' }}
                   </ng-container>
                   <ng-template #bundleItemOutOfStock>Out of stock</ng-template>
                 </strong>
@@ -242,6 +265,7 @@
             </button>
           </article>
         </div>
+        </ng-container>
       </section>
 
       <div class="catalog-controls" *ngIf="!isManager">

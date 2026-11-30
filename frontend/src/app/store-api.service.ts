@@ -13,6 +13,8 @@ export interface ApiCategory {
 }
 
 export interface ApiCourseSupplyBundle {
+  course_number: string | null;
+  supplies?: { title: string; price: string; in_stock: boolean }[];
   id: number;
   name: string;
   items: number[];
@@ -274,9 +276,16 @@ export class StoreApiService {
     return this.http.get<ApiCourseSupplyBundle[]>(`${this.apiUrl}/bundles/`);
   }
 
-  createCourseSupplyBundle(name: string, itemIds: number[]): Observable<ApiCourseSupplyBundle> {
+  lookupCourseSupplies(courseNumber: string): Observable<ApiCourseSupplyBundle[]> {
+    return this.http.get<ApiCourseSupplyBundle[]>(`${this.apiUrl}/bundles/lookup/`, {
+      params: { course_number: courseNumber }
+    });
+  }
+
+  createCourseSupplyBundle(name: string, itemIds: number[], courseNumber: string): Observable<ApiCourseSupplyBundle> {
     return this.http.post<ApiCourseSupplyBundle>(`${this.apiUrl}/bundles/`, {
       name,
+      course_number: courseNumber,
       items: itemIds
     });
   }
@@ -284,10 +293,12 @@ export class StoreApiService {
   updateCourseSupplyBundle(
     bundleId: number,
     name: string,
-    itemIds: number[]
+    itemIds: number[],
+    courseNumber: string
   ): Observable<ApiCourseSupplyBundle> {
     return this.http.patch<ApiCourseSupplyBundle>(`${this.apiUrl}/bundles/${bundleId}/`, {
       name,
+      course_number: courseNumber,
       items: itemIds
     });
   }

@@ -117,7 +117,22 @@ class Item(models.Model):
         return self.category.category_name.casefold() == "apparel"
 
 
+class Course(models.Model):
+    number = models.CharField(max_length=32, unique=True)
+
+    @staticmethod
+    def normalize_number(value):
+        return "".join(value.upper().split()).replace("-", "")
+
+    def __str__(self):
+        return self.number
+
+
 class CourseSupplyBundle(models.Model):
+    course = models.ForeignKey(
+        Course, to_field="number", null=True, blank=True,
+        on_delete=models.PROTECT, related_name="bundles",
+    )
     name = models.CharField(max_length=120, unique=True)
     items = models.ManyToManyField(
         Item,

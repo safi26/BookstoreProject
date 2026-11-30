@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django import forms
+from django.apps import apps
+from django.db import models
 
 from .models import (
     Category,
@@ -187,3 +189,38 @@ class StaffCartItemPriceChangeAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+
+class GlobalAdmin(admin.ModelAdmin):
+    def __init__(self, model, admin_site):
+        # Display all non-ManyToMany fields as columns
+        self.list_display = [
+            field.name for field in model._meta.fields
+        ]
+
+        # Enable search for all text-based fields
+        self.search_fields = [
+            field.name for field in model._meta.fields
+            if isinstance(field, (models.CharField, models.TextField, models.EmailField, models.SlugField))
+        ]
+
+        # Enable sidebar filters for booleans, dates, choices, and foreign keys
+        self.list_filter = [
+            field.name for field in model._meta.fields
+            if isinstance(field, (models.BooleanField, models.DateField, models.DateTimeField, models.ForeignKey))
+            or field.choices
+        ]
+
+        # Prevent massive dropdown lag on large ForeignKey tables
+        self.raw_id_fields = [
+            field.name for field in model._meta.fields
+            if isinstance(field, models.ForeignKey)
+        ]
+
+        super().__init__(model, admin_site)
+
+# Register every model across all installed apps
+for model in apps.get_models():
+    if not admin.site.is_registered(model):
+        admin.site.register(model, GlobalAdmin)

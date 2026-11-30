@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -21,6 +22,7 @@ from rest_framework.views import APIView
 from .models import (
     Category,
     CashDrawer,
+    Course,
     CourseSupplyBundle,
     Item,
     ItemVariant,
@@ -163,6 +165,36 @@ class CourseSupplyBundleViewSet(viewsets.ModelViewSet):
     queryset = CourseSupplyBundle.objects.prefetch_related("items").all()
     serializer_class = CourseSupplyBundleSerializer
     permission_classes = [IsManagerOrReadOnly]
+
+    @action(detail=False, methods=["get"])
+    def lookup(self, request):
+        course = request.query_params.get("course_number", "")
+        normalized = Course.normalize_number(course)
+        if not normalized:
+            return Response({"detail": "Enter a course number."}, status=400)
+
+        # Existing course records can retain display separators such as "ARTS 1301".
+        matching_numbers = [
+            number for number in Course.objects.values_list("number", flat=True)
+            if Course.normalize_number(number) == normalized
+        ]
+        bundles = self.get_queryset().filter(course_id__in=matching_numbers)
+
+        results = []
+        for bundle in bundles:
+            items = list(bundle.items.all())
+            results.append({
+                "id": bundle.pk,
+                "name": bundle.name,
+                "course_number": bundle.course_id,
+                "items": [item.pk for item in items],
+                "supplies": [
+                    {"title": item.item, "price": str(item.item_price),
+                     "in_stock": item.item_quantity > 0}
+                    for item in items
+                ],
+            })
+        return Response(results)
 
 
 class ItemVariantCollectionView(APIView):

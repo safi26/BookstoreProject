@@ -1,9 +1,11 @@
 from decimal import Decimal
 
+from django.db import transaction
 from rest_framework import serializers
 
 from .models import (
     Category,
+    Course,
     CourseSupplyBundle,
     Item,
     ItemVariant,
@@ -200,6 +202,8 @@ class ItemSerializer(serializers.ModelSerializer):
 
 
 class CourseSupplyBundleSerializer(serializers.ModelSerializer):
+    course_number = serializers.CharField(source="course_id", required=False, allow_null=True)
+
     items = serializers.PrimaryKeyRelatedField(
         many=True,
         queryset=Item.objects.select_related("category").all(),
@@ -208,8 +212,23 @@ class CourseSupplyBundleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CourseSupplyBundle
-        fields = ["id", "name", "items"]
+        fields = ["id", "name", "course_number", "items"]
         read_only_fields = ["id"]
+
+    def validate_course_number(self, value):
+        if value is None:
+            return None
+        number = Course.normalize_number(value)
+        if not number or len(number) > 32:
+            raise serializers.ValidationError("Enter a course number of up to 32 characters.")
+        return number
+
+    @transaction.atomic
+    def save(self, **kwargs):
+        number = self.validated_data.get("course_id")
+        if number:
+            Course.objects.get_or_create(number=number)
+        return super().save(**kwargs)
 
     def validate_name(self, value):
         name = value.strip()

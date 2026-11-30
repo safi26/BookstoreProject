@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, concat, concatMap, forkJoin, from, map, of, toArray } from 'rxjs';
+import { catchError, concat, concatMap, forkJoin, from, map, of, Subscription, toArray } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   ApiCartItem,
@@ -153,6 +153,13 @@ export class BookstoreDashboardComponent {
   creatingCategory = false;
   deletingCategory = false;
   courseBundleDraftName = '';
+  courseBundleDraftNumber = '';
+  courseNumberQuery = '';
+  showAllBundles = false;
+  courseMatches: ApiCourseSupplyBundle[] = [];
+  lookupMessage = '';
+  private courseRequest?: Subscription;
+
   courseBundleDraftItemIds: number[] = [];
   editingCourseBundleId: number | null = null;
   courseBundleSaving = false;
@@ -410,6 +417,28 @@ export class BookstoreDashboardComponent {
       this.selectedCategory === 'All items' || book.category === this.selectedCategory
     );
     return categoryItems.slice(0, 4);
+  }
+
+  lookupCourse(query: string): void {
+    this.courseRequest?.unsubscribe();
+    this.courseNumberQuery = query;
+    if (query.trim()) this.showAllBundles = false;
+    this.courseMatches = [];
+    this.lookupMessage = '';
+    if (!query.trim()) return;
+
+    this.lookupMessage = 'Looking up supplies…';
+    this.courseRequest = this.storeApi.lookupCourseSupplies(query).subscribe({
+      next: bundles => {
+        this.courseMatches = bundles;
+        this.lookupMessage = bundles.length ? '' : 'No bundles match this course number.';
+      },
+      error: () => { this.lookupMessage = 'Could not look up supplies. Please try again.'; }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.courseRequest?.unsubscribe();
   }
 
   get courseBundleEligibleBooks(): Book[] {
@@ -1082,6 +1111,7 @@ export class BookstoreDashboardComponent {
 
     this.editingCourseBundleId = bundle.id;
     this.courseBundleDraftName = bundle.name;
+    this.courseBundleDraftNumber = bundle.course_number ?? '';
     this.courseBundleDraftItemIds = [...bundle.items];
     this.courseBundleError = '';
     this.courseBundleMessage = '';
@@ -1094,6 +1124,7 @@ export class BookstoreDashboardComponent {
 
     this.editingCourseBundleId = null;
     this.courseBundleDraftName = '';
+    this.courseBundleDraftNumber = '';
     this.courseBundleDraftItemIds = [];
     this.courseBundleError = '';
   }
@@ -1103,6 +1134,11 @@ export class BookstoreDashboardComponent {
       return;
     }
 
+    const courseNumber = this.courseBundleDraftNumber.trim();
+    if (!courseNumber) {
+      this.courseBundleError = 'Enter a course number.';
+      return;
+    }
     const name = this.courseBundleDraftName.trim();
     const itemIds = [...new Set(this.courseBundleDraftItemIds)];
     if (!name) {
@@ -1118,8 +1154,8 @@ export class BookstoreDashboardComponent {
     this.courseBundleError = '';
     this.courseBundleMessage = '';
     const request = this.editingCourseBundleId === null
-      ? this.storeApi.createCourseSupplyBundle(name, itemIds)
-      : this.storeApi.updateCourseSupplyBundle(this.editingCourseBundleId, name, itemIds);
+      ? this.storeApi.createCourseSupplyBundle(name, itemIds, courseNumber)
+      : this.storeApi.updateCourseSupplyBundle(this.editingCourseBundleId, name, itemIds, courseNumber);
     request.subscribe({
       next: bundle => {
         this.courseSupplyBundles = [
@@ -1129,6 +1165,7 @@ export class BookstoreDashboardComponent {
         this.courseBundleSaving = false;
         this.cancelCourseBundleEdit();
         this.courseBundleMessage = `Bundle "${bundle.name}" saved.`;
+        this.lookupCourse(this.courseNumberQuery);
       },
       error: error => {
         this.courseBundleError = this.getApiError(error, 'Could not save this course supply bundle.');
@@ -1158,6 +1195,7 @@ export class BookstoreDashboardComponent {
           this.cancelCourseBundleEdit();
         }
         this.courseBundleMessage = `Bundle "${bundle.name}" deleted.`;
+        this.lookupCourse(this.courseNumberQuery);
       },
       error: error => {
         this.courseBundleError = this.getApiError(error, 'Could not delete this bundle.');
@@ -2107,6 +2145,7 @@ export class BookstoreDashboardComponent {
         this.categories = ['All items', ...categories.map(category => category.category_name)];
         this.books = items.map(item => this.toBook(item));
         this.courseSupplyBundles = courseSupplyBundles;
+        this.lookupCourse(this.courseNumberQuery);
         for (const book of this.books) {
           if (
             this.selectedVariantIds[book.id] !== undefined &&

@@ -8,3 +8,7 @@ export const storeAccessGuard: CanActivateFn = () => {
 
   return authService.isAuthenticated || router.createUrlTree(['/login']);
 };
+
+export const guestAccessGuard: CanActivateFn = () => {
+  return !inject(AuthService).isAuthenticated || inject(Router).createUrlTree(['/store']);
+};

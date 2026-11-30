@@ -30,6 +30,18 @@ class TokenAuthenticationApiTests(APITestCase):
         self.assertEqual(response.data["role"], "Student")
         self.assertTrue(response.data["token"])
 
+    def test_numeric_username_can_sign_in_even_when_it_matches_another_user_id(self):
+        self.manager.username = str(self.user.pk)
+        self.manager.save()
+        response = self.client.post(
+            "/api/auth/login/",
+            {"username": self.manager.username, "password": "manager-password"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user_id"], self.manager.pk)
+        self.assertEqual(response.data["role"], "Manager")
+
     def test_login_rejects_invalid_password(self):
         response = self.client.post(
             "/api/auth/login/",

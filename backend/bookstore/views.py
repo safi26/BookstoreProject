@@ -433,31 +433,20 @@ class LoginView(APIView):
     def post(self, request):
         user_id = request.data.get("user_id")
         password = request.data.get("password")
-        if (
-            not isinstance(user_id, (str, int))
-            or isinstance(user_id, bool)
-            or not str(user_id).isdecimal()
-            or not isinstance(password, str)
-            or not password
-        ):
-            return Response(
-                {"detail": "Enter a valid user ID and password."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        username = request.data.get("username")
+        if username is None and isinstance(user_id, (str, int)) and not isinstance(user_id, bool):
+            digits = str(user_id).lstrip("0")
+            if digits.isascii() and digits.isdecimal() and len(digits) <= 19:
+                pk = int(digits)
+                if pk <= 2**63 - 1:
+                    username = User.objects.filter(pk=pk).values_list("username", flat=True).first()
 
-        user = User.objects.filter(pk=int(user_id)).first()
-        authenticated_user = (
-            authenticate(
-                request,
-                username=user.get_username(),
-                password=password,
-            )
-            if user is not None
-            else None
-        )
+        authenticated_user = None
+        if isinstance(username, str) and username and isinstance(password, str) and password:
+            authenticated_user = authenticate(request, username=username, password=password)
         if authenticated_user is None:
             return Response(
-                {"detail": "Invalid user ID or password."},
+                {"detail": "Invalid login details."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

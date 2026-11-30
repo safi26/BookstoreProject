@@ -21,21 +21,28 @@
 
       <form #loginForm="ngForm" (ngSubmit)="onSubmit()" novalidate>
         <div class="field-group">
-          <label for="user-id">User ID</label>
+          <label for="login-method">Log in with</label>
+          <select id="login-method" name="loginMethod" [(ngModel)]="loginMethod">
+            <option value="user_id">User ID</option>
+            <option value="username">Username</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="login-identifier">{{ loginMethod === 'username' ? 'Username' : 'User ID' }}</label>
           <input
-            id="user-id"
-            name="userId"
+            id="login-identifier"
+            name="identifier"
             type="text"
-            inputmode="numeric"
+            [attr.inputmode]="loginMethod === 'username' ? 'text' : 'numeric'"
             autocomplete="username"
-            pattern="[1-9][0-9]*"
-            placeholder="Enter your User ID"
-            [(ngModel)]="userId"
+            [pattern]="loginMethod === 'username' ? '.*\\S.*' : '[1-9][0-9]*'"
+            [placeholder]="loginMethod === 'username' ? 'Enter your username' : 'Enter your user ID'"
+            [(ngModel)]="identifier"
             required
-            #userIdField="ngModel"
+            #identifierField="ngModel"
           />
-          <span class="field-error" *ngIf="userIdField.errors?.['required'] && userIdField.touched">Enter your User ID.</span>
-          <span class="field-error" *ngIf="userIdField.errors?.['pattern'] && userIdField.touched">Enter a positive numeric Django user ID.</span>
+          <span class="field-error" *ngIf="identifierField.errors?.['required'] && identifierField.touched">Enter your {{ loginMethod === 'username' ? 'username' : 'user ID' }}.</span>
+          <span class="field-error" *ngIf="identifierField.errors?.['pattern'] && identifierField.touched">{{ loginMethod === 'username' ? 'Enter your username.' : 'Enter a positive numeric user ID.' }}</span>
         </div>
 
         <div class="field-group">

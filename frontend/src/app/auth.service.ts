@@ -13,8 +13,20 @@ const SESSION_TOKEN_KEY = 'commonplace-store-token';
 export class AuthService {
   private readonly storeApi = inject(StoreApiService);
 
+  constructor() {
+    const keys = [SESSION_ROLE_KEY, SESSION_USER_ID_KEY, SESSION_TOKEN_KEY];
+    if (!localStorage.getItem(SESSION_TOKEN_KEY) && keys.every(key => sessionStorage.getItem(key))) {
+      for (const key of keys) {
+        localStorage.setItem(key, sessionStorage.getItem(key)!);
+      }
+    }
+    for (const key of keys) {
+      sessionStorage.removeItem(key);
+    }
+  }
+
   get currentRole(): UserRole | null {
-    const role = sessionStorage.getItem(SESSION_ROLE_KEY);
+    const role = localStorage.getItem(SESSION_ROLE_KEY);
     return USER_ROLES.includes(role as UserRole) ? role as UserRole : null;
   }
 
@@ -23,11 +35,11 @@ export class AuthService {
   }
 
   get token(): string | null {
-    return sessionStorage.getItem(SESSION_TOKEN_KEY);
+    return localStorage.getItem(SESSION_TOKEN_KEY);
   }
 
   get currentUserId(): number | null {
-    const userId = sessionStorage.getItem(SESSION_USER_ID_KEY) ?? '';
+    const userId = localStorage.getItem(SESSION_USER_ID_KEY) ?? '';
     if (!/^\d+$/.test(userId)) {
       return null;
     }
@@ -36,8 +48,8 @@ export class AuthService {
     return Number.isSafeInteger(numericUserId) && numericUserId > 0 ? numericUserId : null;
   }
 
-  login(userId: number, password: string): Observable<ApiLoginResponse> {
-    return this.storeApi.login(userId, password).pipe(
+  login(method: 'username' | 'user_id', identifier: string, password: string): Observable<ApiLoginResponse> {
+    return this.storeApi.login(method, identifier, password).pipe(
       tap(response => this.saveSession(response))
     );
   }
@@ -49,14 +61,14 @@ export class AuthService {
   }
 
   private saveSession(response: ApiLoginResponse): void {
-    sessionStorage.setItem(SESSION_TOKEN_KEY, response.token);
-    sessionStorage.setItem(SESSION_ROLE_KEY, response.role);
-    sessionStorage.setItem(SESSION_USER_ID_KEY, String(response.user_id));
+    localStorage.setItem(SESSION_TOKEN_KEY, response.token);
+    localStorage.setItem(SESSION_ROLE_KEY, response.role);
+    localStorage.setItem(SESSION_USER_ID_KEY, String(response.user_id));
   }
 
-  private clearSession(): void {
-    sessionStorage.removeItem(SESSION_ROLE_KEY);
-    sessionStorage.removeItem(SESSION_USER_ID_KEY);
-    sessionStorage.removeItem(SESSION_TOKEN_KEY);
+  clearSession(): void {
+    localStorage.removeItem(SESSION_ROLE_KEY);
+    localStorage.removeItem(SESSION_USER_ID_KEY);
+    localStorage.removeItem(SESSION_TOKEN_KEY);
   }
 }

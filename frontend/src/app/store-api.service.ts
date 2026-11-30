@@ -207,9 +207,9 @@ export class StoreApiService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = '/api';
 
-  login(userId: number, password: string): Observable<ApiLoginResponse> {
+  login(method: 'username' | 'user_id', identifier: string, password: string): Observable<ApiLoginResponse> {
     return this.http.post<ApiLoginResponse>(`${this.apiUrl}/auth/login/`, {
-      user_id: userId,
+      [method]: identifier,
       password
     });
   }
